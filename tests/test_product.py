@@ -58,7 +58,9 @@ def test_proposal_retries_and_dispatcher_media(tmp_path):
                 operator_ws.send_json({"type": "ice"})
                 assert call_ws.receive_json()["type"] == "ice"
                 assert client.get(url, headers=caller).json()["status"] == "connected"
-            assert call_ws.receive_json()["type"] == "peer_left"
+                # Deliver the simulated disconnect before TestClient cancels its ASGI task.
+                operator_ws.close()
+                assert call_ws.receive_json()["type"] == "peer_left"
 
 
 def test_timeout_and_new_attempt(tmp_path, monkeypatch):
