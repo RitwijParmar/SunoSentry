@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>SunoSentry | Voice Dispatch</title>
+  <link rel="stylesheet" href="/app/product.css">
+  <script type="module" src="/app/product.mjs"></script>
+</head>
+<body>
+  <main>
+    <header><div class="brand"><span class="logo" aria-hidden="true">∿</span> SunoSentry</div><div id="role" class="pill">Caller workspace</div></header>
+    <section class="intro"><p class="eyebrow">FIELD SERVICE VOICE DESK</p><h1 id="title">Talk to maintenance.</h1><p id="summary">Describe the issue. Check the proposed window. Bring a dispatcher into the same call.</p></section>
+    <div class="layout">
+      <section class="panel" aria-labelledby="work-title">
+        <div class="panel-head"><h2 id="work-title">Call workspace</h2><span id="state" class="pill">Ready</span></div>
+        <div id="messages" class="messages" role="log" aria-label="Call conversation"></div>
+        <div id="caller-controls">
+          <div class="buttons"><button id="start" type="button">Start call</button><button id="mic" type="button" disabled>Enable microphone</button><button id="human" type="button" class="secondary" disabled>Request dispatcher</button></div>
+          <div class="sample" id="sample-wrap" hidden><label for="audio-sample">Or try an audio file</label><input id="audio-sample" type="file" accept="audio/*"></div>
+          <form id="message-form"><label for="message">Type a message</label><div class="compose"><input id="message" maxlength="800" placeholder="Water is leaking under the kitchen sink" disabled><button id="send" type="submit" class="secondary" disabled>Send</button></div></form>
+        </div>
+        <div id="proposal" class="proposal" hidden></div>
+        <div id="dispatcher-controls" class="buttons" hidden><button id="accept" disabled>Accept transfer</button><button id="decline" class="secondary" disabled>Decline</button></div>
+        <div class="buttons"><button id="join" hidden>Join live audio</button><button id="leave" class="secondary" hidden>Leave audio</button></div>
+        <audio id="remote-audio" autoplay controls hidden aria-label="Other participant’s audio"></audio>
+        <p id="notice" role="status" aria-live="polite"></p>
+      </section>
+      <aside class="panel">
+        <div class="panel-head"><h2 id="side-title">Dispatcher &amp; trace</h2><span class="dot" aria-hidden="true"></span></div>
+        <div id="operator-invite" hidden><p>Open the dispatcher link in a second browser or send it to your demo partner. Anyone with that link can act as dispatcher for this call.</p><a id="operator-link" target="_blank" rel="noreferrer noopener">Open dispatcher console ↗</a><button id="copy" class="secondary">Copy link</button></div>
+        <div id="brief" aria-live="polite"></div>
+        <ol id="events" aria-label="Call timeline"></ol>
+      </aside>
+    </div>
+    <footer>Use fictional details. Microphone audio stays in the browser during AI intake and is sent to the other participant during a dispatcher call. Service windows are simulated.</footer>
+  </main>
+</body>
+</html>

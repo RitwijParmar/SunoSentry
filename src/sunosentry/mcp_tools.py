@@ -124,6 +124,7 @@ class MCPToolBoundary:
         trace_id: str | None,
         task_handle: str,
         detail: str,
+        value: dict | None = None,
     ) -> dict[str, Any]:
         evidence = {
             "schema": "sunosentry.mcp.policy-evidence.v1",
@@ -136,6 +137,7 @@ class MCPToolBoundary:
             "trace_id": trace_id,
             "task_handle": task_handle,
             "detail": detail,
+            "result_digest": hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest(),
             "issued_at_unix": round(time.time(), 3),
         }
         canonical = json.dumps(evidence, sort_keys=True, separators=(",", ":")).encode()
@@ -167,7 +169,7 @@ class MCPToolBoundary:
         server = StdioServerParameters(
             command=sys.executable,
             args=["-m", "sunosentry.mcp_server"],
-            env={**os.environ, "SUNOSENTRY_MCP_SERVER": "1"},
+            env={key: os.environ[key] for key in ("PYTHONPATH", "VIRTUAL_ENV") if key in os.environ},
         )
         async with stdio_client(server) as (read_stream, write_stream), ClientSession(read_stream, write_stream) as client:
                 await client.initialize()
@@ -212,7 +214,7 @@ class MCPToolBoundary:
             if self.transport == "inprocess":
                 value = self._inprocess(tool, arguments)
             else:
-                value = asyncio.run(self._stdio_call(tool, arguments))
+                value = asyncio.run(asyncio.wait_for(self._stdio_call(tool, arguments), timeout=4))
             return {
                 "ok": True,
                 "task_handle": task_handle,
@@ -224,6 +226,7 @@ class MCPToolBoundary:
                     trace_id=trace_id,
                     task_handle=task_handle,
                     detail=f"MCP {self.transport} client completed read-only tool call",
+                    value=value,
                 ),
             }
         except Exception as error:  # noqa: BLE001 - boundary must fail closed for any transport error

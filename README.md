@@ -1,10 +1,29 @@
 # SunoSentry (सुनो Sentry)
 
-**A verifiable multi-agent voice-operations platform for field-service dispatch.**
+**A voice intake workspace for field service with an operator-controlled audio transfer.**
 
-**Demo:** run the browser experience locally with the quickstart below. The
-repository also includes a reproducible adversarial evaluation and recorded
-cloud-integration evidence.
+Start the current product with `uvicorn sunosentry.product:create_app --factory --port 8080`.
+It runs Whisper Base for microphone recognition, a bounded Qwen3 0.6B → 1.7B
+cascade on uncertain inputs, and Kokoro for synthesized replies. Inference runs
+in the browser. The models download on first use and microphone access requires
+HTTPS or localhost. The voice transport is a turn-based cascade with local
+interruption handling.
+
+Start a call and copy the dispatcher link into a second browser. The caller can
+request a dispatcher or confirm a versioned proposal. The dispatcher can accept
+or decline, and both participants can then join the WebRTC call. The timeline
+records queueing, acceptance, connection, disconnection, and timeout separately.
+Service windows are simulated. The open demo is for fictional requests.
+
+The free Gradio Space package is generated with `python deploy/pack_space.py
+/path/to/new/output`. Deploy it to one Space replica. SQLite state is durable
+across process restarts on the same disk. Free Space redeploys and filesystem
+resets can clear it. Two-party media uses STUN and may be blocked by strict
+firewalls. Production service would need TURN, durable shared storage, real
+operator identity, load testing, and a verified policy/availability source.
+
+The rest of this README describes the historical prototype. Its offline
+benchmark measured scripted text controls before the recorded voice desk existed.
 
 Most voice-agent demos optimize for a natural conversation. SunoSentry is built
 for the operational moment after the conversation: whether a proposed service
@@ -106,10 +125,10 @@ adapter with explicit consent and retention controls.
 python3 -m venv .venv
 . .venv/bin/activate
 pip install -e '.[dev]'
-uvicorn sunosentry.api:app --reload --port 8080
+uvicorn sunosentry.product:create_app --factory --reload --port 8080
 ```
 
-Then open `http://localhost:8080` and try the three scenario buttons.
+Then open `http://localhost:8080` and try the caller and dispatcher views above.
 
 ## Tests and evaluation
 

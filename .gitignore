@@ -5,6 +5,7 @@ __pycache__/
 *.egg-info/
 *.pyc
 .env
+.data/
 artifacts/*
 !artifacts/sunosentry-live-demo-final.mp4
 !artifacts/sunosentry-live-demo-v2-final.mp4
