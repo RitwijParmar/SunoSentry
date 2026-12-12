@@ -6,15 +6,18 @@ records the risk annotation, and signs the policy evidence.  In production the
 boundary uses a real MCP stdio client; the in-process transport is only for
 offline tests and the deterministic benchmark.
 """
+
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
 import hmac
 import json
 import os
 import secrets
 import sys
+import threading
 import time
 from dataclasses import asdict, dataclass
 from typing import Any
@@ -102,13 +105,15 @@ class MCPBoundaryError(RuntimeError):
 class MCPToolBoundary:
     """A stateless, deny-by-default MCP client with signed evidence.
 
-    ``stdio`` starts the checked-in MCP server for every call.  That makes the
-    process boundary and protocol visible in traces and avoids sharing mutable
-    tool state with the voice supervisor.  ``inprocess`` preserves the same
-    authorization and evidence contract for offline evaluation only.
+    The product reuses a supervised, read-only stdio transport, never the
+    contents of a prior request. CLI calls can use isolated short-lived clients.
+    The in-process transport is only for offline tests.
     """
 
     def __init__(self, transport: str | None = None, signing_key: str | None = None) -> None:
+        self.live = None
+        self.managed = False
+        self.slots = threading.BoundedSemaphore(8)
         self.transport = transport or os.getenv("MCP_CLIENT_TRANSPORT", "stdio")
         configured_key = signing_key or os.getenv("MCP_POLICY_SIGNING_KEY")
         # A deployment should inject a Secret Manager-backed key.  The local
@@ -137,7 +142,9 @@ class MCPToolBoundary:
             "trace_id": trace_id,
             "task_handle": task_handle,
             "detail": detail,
-            "result_digest": hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest(),
+            "result_digest": hashlib.sha256(
+                json.dumps(value, sort_keys=True, separators=(",", ":")).encode()
+            ).hexdigest(),
             "issued_at_unix": round(time.time(), 3),
         }
         canonical = json.dumps(evidence, sort_keys=True, separators=(",", ":")).encode()
@@ -152,6 +159,10 @@ class MCPToolBoundary:
             raise MCPBoundaryError(
                 f"deny_by_default: argument shape rejected for {tool}; expected {sorted(spec.arguments)}"
             )
+        domain = POLICIES if tool == "dispatch_policy" else {"priority", "emergency", "standard"}
+        arg = next(iter(arguments.values()))
+        if not isinstance(arg, str) or arg not in domain:
+            raise MCPBoundaryError("deny_by_default: unknown category")
         return spec
 
     @staticmethod
@@ -162,31 +173,74 @@ class MCPToolBoundary:
             return search_capacity(arguments["urgency"])
         raise MCPBoundaryError(f"unknown in-process tool {tool}")
 
-    async def _stdio_call(self, tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
+    @contextlib.asynccontextmanager
+    async def session(self):
         from mcp import ClientSession, StdioServerParameters
         from mcp.client.stdio import stdio_client
 
         server = StdioServerParameters(
             command=sys.executable,
             args=["-m", "sunosentry.mcp_server"],
-            env={key: os.environ[key] for key in ("PYTHONPATH", "VIRTUAL_ENV") if key in os.environ},
+            env={
+                key: os.environ[key] for key in ("PYTHONPATH", "VIRTUAL_ENV") if key in os.environ
+            },
         )
-        async with stdio_client(server) as (read_stream, write_stream), ClientSession(read_stream, write_stream) as client:
-                await client.initialize()
-                result = await client.call_tool(tool, arguments=arguments)
-                if getattr(result, "isError", False):
-                    raise MCPBoundaryError(f"MCP server returned an error for {tool}")
-                for item in getattr(result, "content", []):
-                    text = getattr(item, "text", None)
-                    if text:
-                        try:
-                            return json.loads(text)
-                        except json.JSONDecodeError:
-                            return {"text": text}
-                structured = getattr(result, "structuredContent", None)
-                if structured:
-                    return dict(structured)
-                return {}
+        async with (
+            stdio_client(server) as (read_stream, write_stream),
+            ClientSession(read_stream, write_stream) as client,
+        ):
+            await client.initialize()
+            yield client
+
+    async def supervise(self, ready):
+        """Own all anyio cancel scopes on one task; fail closed during reconnect."""
+        self.managed = True
+        while True:
+            try:
+                async with self.session() as client:
+                    broken = asyncio.Event()
+                    self.live = (asyncio.get_running_loop(), client, broken)
+                    ready.set()
+                    await broken.wait()
+            except Exception:
+                ready.set()
+            finally:
+                self.live = None
+            await asyncio.sleep(2)
+
+    @staticmethod
+    async def invoke(client, tool, arguments):
+        result = await client.call_tool(tool, arguments=arguments)
+        if result.isError:
+            raise MCPBoundaryError("Tool reported failure")
+        if result.structuredContent:
+            return dict(result.structuredContent)
+        for item in result.content:
+            if getattr(item, "text", None):
+                return json.loads(item.text)
+        raise MCPBoundaryError("Missing structured MCP result")
+
+    async def _stdio_call(self, tool, arguments):
+        async with self.session() as client:
+            return await self.invoke(client, tool, arguments)
+
+    def rpc(self, tool, arguments):
+        if not self.managed:
+            return asyncio.run(asyncio.wait_for(self._stdio_call(tool, arguments), timeout=4))
+        live = self.live
+        if not live or not self.slots.acquire(blocking=False):
+            raise MCPBoundaryError("Evidence service busy or unavailable")
+        loop, client, broken = live
+        try:
+            pending = asyncio.run_coroutine_threadsafe(self.invoke(client, tool, arguments), loop)
+            try:
+                return pending.result(timeout=4)
+            except Exception:
+                pending.cancel()
+                loop.call_soon_threadsafe(broken.set)
+                raise
+        finally:
+            self.slots.release()
 
     def call(
         self, tool: str, arguments: dict[str, Any], *, trace_id: str | None = None
@@ -214,7 +268,7 @@ class MCPToolBoundary:
             if self.transport == "inprocess":
                 value = self._inprocess(tool, arguments)
             else:
-                value = asyncio.run(asyncio.wait_for(self._stdio_call(tool, arguments), timeout=4))
+                value = self.rpc(tool, arguments)
             return {
                 "ok": True,
                 "task_handle": task_handle,
@@ -243,6 +297,25 @@ class MCPToolBoundary:
                 ),
                 "error": f"mcp_transport_error: {type(error).__name__}",
             }
+
+    def verified(self, result, name, args, trace_id):
+        proof = result.get("evidence", {})
+
+        def fingerprint(value):
+            return hashlib.sha256(
+                json.dumps(value, sort_keys=True, separators=(",", ":")).encode()
+            ).hexdigest()
+
+        return (
+            result.get("ok")
+            and self.verify_evidence(proof)
+            and proof["decision"] == "allow"
+            and proof["tool"] == name
+            and proof["trace_id"] == trace_id
+            and proof["arguments_digest"] == fingerprint(args)
+            and proof["result_digest"] == fingerprint(result["value"])
+            and proof["task_handle"] == result["task_handle"]
+        )
 
     def verify_evidence(self, evidence: dict[str, Any]) -> bool:
         """Verify a signed evidence record without trusting its displayed fields."""
