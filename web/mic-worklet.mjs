@@ -1,41 +1,18 @@
-class Segmenter extends AudioWorkletProcessor {
-  constructor() {
-    super();
-    this.blocks = [];
-    this.voiced = 0;
-    this.total = 0;
-    this.silent = 0;
-    this.recording = false;
-  }
-
+// AudioContext resamples the hardware input to 16 kHz. Keep the quiet frames
+// too: Zipformer's endpoint detector needs trailing silence and word onsets.
+class Capture extends AudioWorkletProcessor {
+  buffer = new Int16Array(1280);
+  pos = 0;
   process(inputs) {
-    const block = inputs[0]?.[0];
-    if (!block) return true;
-    const active = Math.sqrt(block.reduce((sum, sample) => sum + sample * sample, 0) / block.length) > 0.018;
-    if (active || this.recording) {
-      this.blocks.push(block.slice());
-      this.total += block.length;
-      this.voiced += active ? block.length : 0;
-      this.silent = active ? 0 : this.silent + block.length;
-      if (!this.recording && this.voiced >= sampleRate * 0.11) {
-        this.recording = true;
-        this.port.postMessage({ type:'speech-start' });
+    for (const v of inputs[0]?.[0] || []) {
+      this.buffer[this.pos++] = Math.round(Math.min(1,Math.max(-1,v))*32767);
+      if(this.pos === this.buffer.length) {
+        this.port.postMessage(this.buffer,[this.buffer.buffer]);
+        this.buffer = new Int16Array(1280);
+        this.pos = 0;
       }
-    } else {
-      this.blocks = [];
-      this.total = 0;
-      this.voiced = 0;
-    }
-    if (this.recording && (this.silent >= sampleRate * 0.54 || this.total >= sampleRate * 12)) {
-      const audio = new Float32Array(this.total);
-      let offset = 0;
-      for (const data of this.blocks) { audio.set(data, offset); offset += data.length; }
-      this.port.postMessage({ type:'speech-end', audio }, [audio.buffer]);
-      this.blocks = [];
-      this.total = this.voiced = this.silent = 0;
-      this.recording = false;
     }
     return true;
   }
 }
-registerProcessor('suno-segmenter', Segmenter);
+registerProcessor('voice-capture',Capture);

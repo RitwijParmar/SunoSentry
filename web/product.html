@@ -1,40 +1,68 @@
 <!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="referrer" content="no-referrer">
-  <title>SunoSentry | Voice Dispatch</title>
-  <link rel="stylesheet" href="/app/product.css">
-  <script type="module" src="/app/product.mjs"></script>
-</head>
-<body>
-  <main>
-    <header><div class="brand"><span class="logo" aria-hidden="true">∿</span> SunoSentry</div><div id="role" class="pill">Caller workspace</div></header>
-    <section class="intro"><p class="eyebrow">FIELD SERVICE VOICE DESK</p><h1 id="title">Talk to maintenance.</h1><p id="summary">Describe the issue. Check the proposed window. Bring a dispatcher into the same call.</p></section>
-    <div class="layout">
-      <section class="panel" aria-labelledby="work-title">
-        <div class="panel-head"><h2 id="work-title">Call workspace</h2><span id="state" class="pill">Ready</span></div>
-        <div id="messages" class="messages" role="log" aria-label="Call conversation"></div>
-        <div id="caller-controls">
-          <div class="buttons"><button id="start" type="button">Start call</button><button id="mic" type="button" disabled>Enable microphone</button><button id="human" type="button" class="secondary" disabled>Request dispatcher</button></div>
-          <div class="sample" id="sample-wrap" hidden><label for="audio-sample">Or try an audio file</label><input id="audio-sample" type="file" accept="audio/*"></div>
-          <form id="message-form"><label for="message">Type a message</label><div class="compose"><input id="message" maxlength="800" placeholder="Water is leaking under the kitchen sink" disabled><button id="send" type="submit" class="secondary" disabled>Send</button></div></form>
-        </div>
-        <div id="proposal" class="proposal" hidden></div>
-        <div id="dispatcher-controls" class="buttons" hidden><button id="accept" disabled>Accept transfer</button><button id="decline" class="secondary" disabled>Decline</button></div>
-        <div class="buttons"><button id="join" hidden>Join live audio</button><button id="leave" class="secondary" hidden>Leave audio</button></div>
-        <audio id="remote-audio" autoplay controls hidden aria-label="Other participant’s audio"></audio>
-        <p id="notice" role="status" aria-live="polite"></p>
-      </section>
-      <aside class="panel">
-        <div class="panel-head"><h2 id="side-title">Dispatcher &amp; trace</h2><span class="dot" aria-hidden="true"></span></div>
-        <div id="operator-invite" hidden><p>Open the dispatcher link in a second browser or send it to your demo partner. Anyone with that link can act as dispatcher for this call.</p><a id="operator-link" target="_blank" rel="noreferrer noopener">Open dispatcher console ↗</a><button id="copy" class="secondary">Copy link</button></div>
-        <div id="brief" aria-live="polite"></div>
-        <ol id="events" aria-label="Call timeline"></ol>
-      </aside>
-    </div>
-    <footer>Use fictional details. Microphone audio stays in the browser during AI intake and is sent to the other participant during a dispatcher call. Service windows are simulated.</footer>
-  </main>
-</body>
-</html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Voice desk · SunoSentry</title><link rel="stylesheet" href="/app/product.css">
+<meta name="referrer" content="no-referrer"><link rel="icon" href="data:,">
+</head><body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<symbol id="mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M9 22h6"/></symbol>
+<symbol id="phone" viewBox="0 0 24 24"><path d="M6 3H3q-1 0-1 2a20 20 0 0 0 17 17q2 0 2-1v-5l-5-2-2 2a16 16 0 0 1-6-6l2-2-2-5Z"/></symbol>
+<symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+<symbol id="inbox" viewBox="0 0 24 24"><path d="M2 14 6 4h12l4 10v6H2zm0 0h6l1 3h6l1-3h6"/></symbol>
+<symbol id="trace" viewBox="0 0 24 24"><path d="M1 13h5l4-10 5 18 3-8h5"/></symbol>
+<symbol id="play" viewBox="0 0 24 24"><path d="M7 4v16l12-8z" fill="currentColor"/></symbol>
+<symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></symbol>
+<symbol id="sliders" viewBox="0 0 24 24"><path d="M3 7h4m5 0h9M3 17h10m5 0h3"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></symbol>
+<symbol id="gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="m9 4 1-2h4l1 2 3 2h2l2 4-2 2v1l2 2-2 4h-3l-2 1-1 2h-4l-1-2-2-1H4l-2-4 2-2v-2L2 9l2-4h3Z"/></symbol>
+<symbol id="building" viewBox="0 0 24 24"><path d="M4 21V3h11v18m0-13h5v13M2 21h20M8 7h3m-3 4h3m-3 4h3"/></symbol>
+<symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="history" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v5l3 2"/></symbol>
+<symbol id="drop" viewBox="0 0 24 24"><path d="M12 2C9 7 5 10 5 14a7 7 0 0 0 14 0c0-4-4-7-7-12ZM9 14q0 3 3 3"/></symbol>
+<symbol id="heat" viewBox="0 0 24 24"><path d="M6 18c-5-6 4-8 0-15m6 15c-5-6 4-8 0-15m6 15c-5-6 4-8 0-15M3 22h18"/></symbol>
+<symbol id="person" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-9 16-9 16 0"/></symbol>
+<symbol id="chat" viewBox="0 0 24 24"><path d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 4V6a2 2 0 0 1 2-2M8 9h9m-9 4h6"/></symbol>
+<symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+<symbol id="send" viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></symbol>
+</defs></svg>
+<aside class="rail">
+<a class="brand" href="/desk"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="var(--primary)"/><path d="M7 17v4m5.5-10v15M18 6v24m5.5-18v11M29 16v4" stroke="#fff" stroke-linecap="round" stroke-width="3"/></svg>SunoSentry</a>
+<a href="/settings" class="workspace" aria-label="Workspace settings"><svg><use href="#building"/></svg><span id="workspaceName">Property services</span><svg><use href="#sliders"/></svg></a>
+<nav aria-label="Workspace">
+<label>Operations</label>
+<a href="/desk"><svg><use href="#mic"/></svg>Voice desk</a>
+<a href="/dispatch"><svg><use href="#inbox"/></svg>Dispatch<span id="count" hidden></span></a>
+<a href="/ops"><svg><use href="#history"/></svg>Call history</a>
+<label>Management</label>
+<a href="/lab"><svg><use href="#trace"/></svg>Voice lab</a>
+<a href="/settings"><svg><use href="#gear"/></svg>Settings</a>
+</nav>
+<div class="rail-foot"><span class="dot" id="healthDot"></span><div><b id="health">Checking services</b><small id="mode">Voice operations</small></div></div>
+</aside>
+<div class="layout">
+<header><span id="crumb">Operations</span><span class="sep">/</span><strong id="sectionTitle">Voice desk</strong><span id="activeProfile"></span></header>
+<main>
+<div class="heading"><div><h1 id="title">Voice desk</h1><p id="eyebrow">Start a maintenance request by voice or text.</p></div><div id="actions"></div></div>
+<p role="alert" id="error" hidden></p>
+<section id="caller" class="grid">
+<article class="panel voice">
+<div class="row"><span id="phase">Ready to talk</span><time id="elapsed">00:00</time></div>
+<div class="stage"><canvas aria-hidden="true" width="1060" height="500" id="orb"></canvas></div>
+<h2 id="prompt">Talk to Mira</h2>
+<p id="tip"></p>
+<div id="controls"></div>
+<p class="fine"><svg><use href="#lock"/></svg>Intake audio is processed, not stored.</p>
+</article>
+<article class="panel chat">
+<div class="row"><h2><svg><use href="#chat"/></svg>Conversation</h2><span id="state">Not started</span></div>
+<div id="messages" role="log"></div>
+<div id="partial" aria-live="polite"></div><div id="proposal"></div><div id="choices"></div>
+<form id="composer"><input id="text" maxlength="800" autocomplete="off" aria-label="Type a message" placeholder="Type a message…"><button aria-label="Send message"><svg><use href="#send"/></svg></button></form>
+</article>
+<div class="progress panel" id="progress"></div>
+</section>
+<section id="dispatch" hidden></section><section id="ops" hidden></section><section id="lab" hidden></section><section id="settings" hidden></section>
+<footer><span>Use fictional details only. Requests expire after 1 hour.</span><span>Review only · No bookings or emergency response.</span></footer>
+</main></div>
+<audio id="remote" autoplay playsinline></audio>
+<script src="/app/product.mjs" type="module"></script>
+</body></html>
