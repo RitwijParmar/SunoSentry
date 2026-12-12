@@ -1,0 +1,53 @@
+2026-12-12 · Public Space build f06961592 · synthetic fake microphones · same host, two Chrome contexts
+Command: python evals/browser_handoff.py --voice --url https://ritwijar-sunosentry-voice-dispatch.hf.space
+Server event timestamps relative to call start, not mouth-to-ear measurements.
+Exit: 0
+
++0.00s
+Call opened
++6.12s
+Speech endpoint
++6.15s
+Triage decision
++6.15s
+Tool check dispatch_policy
++6.15s
+Tool check capacity_evidence
++6.15s
+Window proposed
++9.08s
+Reply playback started
++13.80s
+Speech endpoint
++13.84s
+Proposal replaced
++13.84s
+Triage decision
++13.84s
+Tool check dispatch_policy
++13.84s
+Tool check capacity_evidence
++13.84s
+Window proposed
++16.69s
+Reply playback started
++19.75s
+Reply interrupted
++21.80s
+Consent received
++21.80s
+Waiting for dispatcher
++21.82s
+Speech endpoint
++22.43s
+Dispatcher accepted
++25.04s
+Transport connected
++25.16s
+Incoming sound
++25.80s
+Incoming sound
++25.80s
+Two-way audio reported
++27.04s
+Request resolved
