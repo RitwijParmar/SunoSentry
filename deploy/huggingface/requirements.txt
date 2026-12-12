@@ -1,5 +1,14 @@
 fastapi>=0.115,<1
 uvicorn[standard]>=0.30,<1
 mcp>=1.10,<2
+sherpa-onnx==1.13.8
+kokoro-onnx==0.5.0
+onnxruntime>=1.22,<2
+tokenizers>=0.21,<1
+numpy>=1.26,<3
+livekit-api>=1.1,<2
+psycopg[binary]>=3.2,<4
+opentelemetry-sdk>=1.30,<2
+opentelemetry-exporter-otlp-proto-http>=1.30,<2
 spaces
 transformers>=5,<6

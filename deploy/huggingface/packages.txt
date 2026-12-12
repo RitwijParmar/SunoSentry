@@ -1,1 +1,3 @@
 ffmpeg
+libespeak-ng1
+libsndfile1
