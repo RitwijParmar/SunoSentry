@@ -29,8 +29,22 @@ def main():
             raise gr.Error("Add a short fictional audio sample first.")
         if Path(audio).stat().st_size > 8_000_000:
             raise gr.Error("Choose a sample under 8 MB.")
-        probe = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of",
-                                "default=noprint_wrappers=1:nokey=1", audio], capture_output=True, text=True, timeout=5, check=False)
+        probe = subprocess.run(
+            [
+                "ffprobe",
+                "-v",
+                "error",
+                "-show_entries",
+                "format=duration",
+                "-of",
+                "default=noprint_wrappers=1:nokey=1",
+                audio,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
         try:
             duration = float(probe.stdout.strip())
         except ValueError:
@@ -42,15 +56,34 @@ def main():
         recognizer = pipeline("automatic-speech-recognition", model="openai/whisper-base", device=0)
         return recognizer(audio, chunk_length_s=15)["text"]
 
-    with gr.Blocks(title="SunoSentry Voice Dispatch") as demo:
+    with gr.Blocks(title="SunoSentry Voice Dispatch") as shell:
         gr.Markdown("# SunoSentry Voice Dispatch\n\n[Open the caller workspace](/desk)")
-        gr.Markdown("### Optional GPU speech lab\nThis sends the selected audio to the Space. Use a short fictional recording.")
+        gr.Markdown(
+            "### Optional GPU speech lab\nThis sends the selected audio to the Space. Use a short fictional recording."
+        )
         sample = gr.Audio(type="filepath", sources=["upload"])
         output = gr.Textbox(label="Whisper transcript")
         gr.Button("Transcribe with ZeroGPU").click(transcribe_sample, inputs=sample, outputs=output)
-    demo.launch(server_name="0.0.0.0", ssr_mode=False, prevent_thread_lock=True, quiet=True)
-    product_routes = [r for r in app.router.routes if r.path.startswith(('/desk', '/dispatch', '/app', '/v1', '/health'))]
-    demo.app.router.routes[0:0] = product_routes
+    shell.launch(server_name="0.0.0.0", ssr_mode=False, prevent_thread_lock=True, quiet=True)
+    from starlette.routing import Match, Mount
+
+    class Product(Mount):
+        def matches(self, scope):
+            path = scope.get("path", "")
+            if path in {
+                "/",
+                "/desk",
+                "/dispatch",
+                "/ops",
+                "/lab",
+                "/settings",
+                "/health",
+            } or path.startswith(("/app/", "/v1/")):
+                return super().matches(scope)
+            return Match.NONE, {}
+
+    # Delegate to the actual ASGI app, including its HTTP/WS handlers and middleware.
+    shell.app.router.routes.insert(0, Product("/", app=app))
 
     def maintain():
         import asyncio
@@ -62,7 +95,7 @@ def main():
         asyncio.run(run())
 
     threading.Thread(target=maintain, daemon=True).start()
-    demo.block_thread()
+    shell.block_thread()
 
 
 if __name__ == "__main__":
