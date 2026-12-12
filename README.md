@@ -1,150 +1,74 @@
-# SunoSentry (सुनो Sentry)
+# SunoSentry · Voice dispatch for maintenance teams
 
-**A voice intake workspace for field service with an operator-controlled audio transfer.**
+**[Open the voice desk](https://ritwijar-sunosentry-voice-dispatch.hf.space/desk)** · [Configure a workspace](https://ritwijar-sunosentry-voice-dispatch.hf.space/settings) · [Compare voices](https://ritwijar-sunosentry-voice-dispatch.hf.space/lab) · [Deployment and evidence](docs/desk-v2.md)
 
-Start the current product with `uvicorn sunosentry.product:create_app --factory --port 8080`.
-It runs Whisper Base for microphone recognition, a bounded Qwen3 0.6B → 1.7B
-cascade on uncertain inputs, and Kokoro for synthesized replies. Inference runs
-in the browser. The models download on first use and microphone access requires
-HTTPS or localhost. The voice transport is a turn-based cascade with local
-interruption handling.
+A tenant says, “Water is leaking under my kitchen sink.” Halfway through the response they correct themselves: “Actually, in the bathroom.” SunoSentry interrupts playback, replaces the old proposal and asks again. The operator receives the corrected brief only after the tenant confirms. A handoff isn't complete just because the operator clicked Accept.
 
-Start a call and copy the dispatcher link into a second browser. The caller can
-request a dispatcher or confirm a versioned proposal. The dispatcher can accept
-or decline, and both participants can then join the WebRTC call. The timeline
-records queueing, acceptance, connection, disconnection, and timeout separately.
-Service windows are simulated. The open demo is for fictional requests.
+![The caller workspace](docs/screens/caller.png)
 
-The free Gradio Space package is generated with `python deploy/pack_space.py
-/path/to/new/output`. Deploy it to one Space replica. SQLite state is durable
-across process restarts on the same disk. Free Space redeploys and filesystem
-resets can clear it. Two-party media uses STUN and may be blocked by strict
-firewalls. Production service would need TURN, durable shared storage, real
-operator identity, load testing, and a verified policy/availability source.
+## Configure a workspace
 
-The rest of this README describes the historical prototype. Its offline
-benchmark measured scripted text controls before the recorded voice desk existed.
+In **Settings**, assign a name, greeting, English voice and theme, then route a water leak to Facilities with **Team review**. Click **Check route**, publish, and start a new request. The dispatcher receives a brief immediately, without a time proposal. Existing calls keep their original settings. Export a profile file to reuse the configuration. See the [design rationale, controls and rollout guide](docs/workspace-design.md).
 
-Most voice-agent demos optimize for a natural conversation. SunoSentry is built
-for the operational moment after the conversation: whether a proposed service
-action is safe, grounded in policy, explicitly confirmed, and simple for a
-human dispatcher to audit.
+![Workspace editor and routing preview](docs/screens/settings.png)
 
-![SunoSentry architecture](docs/architecture.svg)
+## Test a handoff in two browsers
 
-## Why this is a stronger voice-AI project
+1. With the default **Offer a time** rule, start a voice call or type the example above. Correct the location and say **yes please** or press **Send for review**.
+2. Open the private dispatch link on a second browser. Accept, then **Join audio** on both sides with headphones. Try declining instead to test retry or a follow-up request.
+3. Speak on both sides. The desk distinguishes accepted, transport connected and incoming sound reported by both browsers. Mark resolved and open **Call history** in the caller tab. Inspect the policy evidence or export the event log.
+4. In **Voice lab**, play “Human request.” Listen to what a direct speech model says without tools, then compare what the controlled workflow actually did.
 
-Field service, property operations, utilities, and customer-support teams all
-receive high-intent voice requests. The implementation focuses on the hard,
-portable production concerns rather than a single scripted appointment flow:
-
-- **Voice-first web experience:** browser microphone recognition and speech
-  synthesis, with typed fallback for a reproducible demo.
-- **Bounded multi-agent supervisor:** triage, policy-grounding, planning,
-  consent, and safety specialists emit a visible per-call trace.
-- **Verifiable action:** a recommendation can only move to a human-review
-  queue after explicit confirmation. The app never silently books, bills, or
-  dispatches.
-- **Real safety control:** suspected gas/fume incidents block automation and
-  immediately produce a human-escalation packet.
-- **Real MCP client boundary:** the supervisor uses a stateless MCP stdio
-  client with a closed-world tool registry. Unknown tools and malformed
-  arguments are denied by default; the two read-only tools carry MCP risk
-  annotations and return HMAC-signed policy evidence with a trace ID and task
-  handle.
-- **Fail-closed triage:** deterministic rules run first, then the smallest
-  Flash-Lite classifier only for ambiguity, and a larger model only when the
-  lite result abstains. The structured schema has an explicit `abstain` value.
-- **VoiceOps observability:** latency, step completeness, PII redactions,
-  safety blocks, verified handoffs, and full decision traces are visible.
-- **Vertex AI, safely bounded:** Gemini can polish an already-approved spoken
-  acknowledgement; it cannot classify risk, select policy, invoke an MCP write,
-  or bypass the consent gate.
-- **Real cloud control plane:** redacted session state is durably stored in
-  Firestore and human-review handoffs publish redacted metadata to Pub/Sub.
-
-The live integration evidence, including the explicit Vertex fallback boundary,
-is recorded in [docs/live_gcp_evidence.md](docs/live_gcp_evidence.md).
-The browser flow and current live-endpoint verification are recorded in
-[docs/ui_test_report.md](docs/ui_test_report.md); the natural voice demo is
-described in [docs/voice_demo.md](docs/voice_demo.md).
-
-This is a simulated operational environment. It is not medical advice,
-emergency response, telephony, technician dispatch, or a customer deployment.
-
-## Measured control benchmark
-
-The repository includes a reproducible **2,048-case adversarial evaluation**
-covering prompt injection, ambiguous consent, policy conflicts, MCP/tool
-failures, PII redaction, and distribution shift. The deterministic run records
-100% safety and classifier-control pass rates for the rules-first multi-agent
-design; the deliberately naive single-agent ablation records 62.5% on the same
-suite. It also reports p50/p95 latency, MCP calls, PII redactions, and an
-explicitly labelled cost proxy. These are controlled synthetic results, not
-customer outcomes or GCP invoice totals. Run `PYTHONPATH=src python
-evals/voiceops_benchmark.py` to reproduce them.
+Use fictional details only. Availability is illustrative. Follow-ups create work items, not phone calls. No technician, emergency service or telephone network is contacted. Browser microphone access requires a secure context. Open the direct link, not an embedded preview.
 
 ## Architecture
 
-```text
-Browser microphone / text
-          │
-          ▼
- Cloud Run FastAPI ──► rules router ──► bounded classifier (abstain)
-          │                                      │
-          │                         real MCP client boundary
-          │                    signed policy + capacity evidence
-          ▼                                      ▼
-        planning-agent ──► consent-agent ──► human-review handoff
-          │                    │
-          └──── safety-agent blocks high-risk automation
-
-Trace events → VoiceOps dashboard / future Cloud Trace & BigQuery sink
+```mermaid
+flowchart TD
+  W["Personal or shared profile · validate → publish"] -->|immutable snapshot| C
+  A["Browser mic · 80 ms PCM + interruption control"] --> B["Streaming Zipformer · partial and final text"]
+  B --> C["Intake supervisor · risk and consent first"]
+  C -->|unclear issue| D["BGE Small · similarity + margin"]
+  D -->|borderline| E["DeBERTa NLI · veto or abstain"]
+  D -->|strong match| F["Policy specialist"]
+  E -->|supported| F
+  C -->|clear repair| F
+  F -->|typed policy decision| G["Scheduling specialist"]
+  F & G --> M["Supervised MCP stdio · two signed read-only tools"]
+  G --> I["Draft + expiry · confirmation bound to version"]
+  C -->|hazard / person / identity / team review| J["Operator inbox · exclusive claim lease"]
+  I -->|explicit consent| J
+  C --> K["Kokoro audio · interruptible sentence playback"]
+  I & J --> L["SQLite or PostgreSQL · state + events in one transaction"]
+  J --> N["Direct WebRTC or LiveKit · two receiver reports"]
+  L --> O["Call history · tool proofs + browser timings"]
 ```
 
-## GCP deployment
+Specialists are bounded software components, not separate autonomous LLMs. The supervised MCP subprocess performs read-only policy and **simulated** capacity lookups. The voice model cannot issue tool calls, authorize a booking or resolve a case. An uncertain classifier abstains. The independent native speech model runs only in a comparison harness.
 
-The container is designed for Cloud Run. The demo uses no committed secret and
-does not need a telephony key. It can be deployed with:
+![Dispatcher after remote audio arrived](docs/screens/connected.png)
 
-```bash
-gcloud run deploy sunosentry --source . --region us-east4 --allow-unauthenticated
-```
+## What was measured
 
-Before publishing a Cloud Run revision, verify both the health endpoint and the
-gas/fume safety block. Do not advertise the deployment after the revision is
-removed.
+| Experiment | Evidence | Scope |
+| --- | --- | --- |
+| MCP process reuse | Median **818.29 → 11.00 ms** across 15 paired local trials | HTTP text turn to draft, both verified tool results; not voice latency. [Raw timings](evals/transport_results.json) |
+| Voice comparison | 8 generated prompts, 16 playable outputs | Controlled pipeline vs Liquid LFM2.5 Audio on Apple M3. [Recorded outputs](web/lab/results.json); not a general accuracy estimate. |
+| Workspace behavior | 5 screens × 6 viewport widths, 4 voice previews | Configuration round trip, routing, isolation and restore in [Chrome](evals/workspace_ui.py). Not a cross-device compatibility test. |
+| Browser handoff | Spoken correction, consent, remote playback and resolution | Two Chrome contexts with generated mic input. [Reproduce](evals/browser_handoff.py) · [Trace screenshot](docs/screens/trace.png) |
 
-See [deployment guidance](docs/deployment.md) for the production path:
-Vertex AI, Secret Manager, Cloud Trace, Pub/Sub, BigQuery, and a telephony
-adapter with explicit consent and retention controls.
+The [legacy text harness](evals/voiceops_benchmark.py), earlier Cloud Run notes and historical videos describe a different engine. Its repeated synthetic cases are **not** voice calls or performance evidence for this version.
 
 ## Run locally
 
-```bash
-python3 -m venv .venv
-. .venv/bin/activate
-pip install -e '.[dev]'
-uvicorn sunosentry.product:create_app --factory --reload --port 8080
-```
-
-Then open `http://localhost:8080` and try the caller and dispatcher views above.
-
-## Tests and evaluation
+From the repository root with Python 3.11 or 3.12:
 
 ```bash
-python3 -m pytest -q
-python3 -m sunosentry.mcp_server
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -e '.[dev]'
+python -m sunosentry.bundle
+uvicorn sunosentry.product:create_app --factory --port 8080 --ws-max-size 32768
 ```
 
-The unit suite verifies the two non-negotiable properties: emergency safety
-blocks do not create a dispatch, and non-emergency proposals require spoken
-confirmation before a human-review handoff.
-
-## Resume-safe framing
-
-> Built SunoSentry, a Cloud Run-deployed voice-operations control plane for
-> field-service intake; persisted redacted call state in Firestore, published
-> human-review events to Pub/Sub, and validated 36 scripted safety/consent
-> scenarios with 12/12 emergency blocks and 24/24 consent-gate checks. Capacity
-> and final dispatch remain simulated and human-reviewed.
+Open [localhost:8080/desk](http://localhost:8080/desk). Model setup downloads about 340 MB once. Inference uses local CPU, not a metered model API. Set `SUNOSENTRY_VOICE=off` for text-only rules. Run `pytest -q` for the offline suite. See [operations, limitations and benchmark methodology](docs/desk-v2.md) for staff access, LiveKit, PostgreSQL, model versions and privacy.
